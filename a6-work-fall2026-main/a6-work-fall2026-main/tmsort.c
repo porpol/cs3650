@@ -23,7 +23,8 @@
 #define log(...)
 #endif
 
-typedef struct {
+/** Contains arguments for merge_sort_aux() as a struct */
+typedef struct args {
   long* nums;
   int from;
   int to;
@@ -76,6 +77,8 @@ void *merge_sort_thread(void *arg);
  * Sort the given slice of nums into target.
  *
  * Warning: nums gets overwritten.
+ * 
+ * threads indicates the budget of remaining threads to be used, excluding the current one.
  */
 void merge_sort_aux(long nums[], int from, int to, long target[], int threads) {
   if (to - from <= 1) {
@@ -84,31 +87,31 @@ void merge_sort_aux(long nums[], int from, int to, long target[], int threads) {
 
   int mid = (from + to) / 2;
 
-  if (threads > 1) {
+  if (threads > 0) {
     pthread_t tid;
-    args_t args = { .nums = target, .from = from, .to = mid, .target = nums, .threads = (threads / 2) };
-    int thread = pthread_create(&tid, NULL, merge_sort_thread, &args);
-    assert(thread == 0);
+    args_t args;
+    args.nums = target;
+    args.from = from;
+    args.to = mid;
+    args.target = nums;
+    if (threads % 2 == 0) {
+      args.threads = (threads / 2) - 1;
+    } else {
+      args.threads = (threads / 2);
+    }
+    pthread_create(&tid, NULL, merge_sort_thread, &args);
     merge_sort_aux(target, mid, to, nums, (threads / 2));
-    thread = pthread_join(tid, NULL);
-    merge(nums, from, mid, to, target);
-  } else if (threads > 0) {
-    pthread_t tid;
-    args_t args = { .nums = target, .from = from, .to = mid, .target = nums, .threads = 1 };
-    int thread = pthread_create(&tid, NULL, merge_sort_thread, &args);
-    assert(thread == 0);
-    merge_sort_aux(target, mid, to, nums, 0);
-    thread = pthread_join(tid, NULL);
-    merge(nums, from, mid, to, target);
+    pthread_join(tid, NULL);
   } else {
     merge_sort_aux(target, from, mid, nums, 0);
     merge_sort_aux(target, mid, to, nums, 0);
-    merge(nums, from, mid, to, target);
   }
+  merge(nums, from, mid, to, target);
 }
 
+/** takes args struct and inputs into merge_sort_aux */
 void *merge_sort_thread(void *arg) {
-  args_t *args = (args_t *) arg;   // turn the generic pointer back into your struct
+  args_t *args = (args_t *) arg;
   merge_sort_aux(args->nums, args->from, args->to, args->target, args->threads);
   return NULL;
 }
@@ -127,7 +130,8 @@ long *merge_sort(long nums[], int count) {
 
   memmove(result, nums, count * sizeof(long));
 
-  merge_sort_aux(nums, 0, count, result, thread_count);
+  /** (thread_count - 1) because the initial call counts as a thread */
+  merge_sort_aux(nums, 0, count, result, (thread_count - 1));
 
   return result;
 }
